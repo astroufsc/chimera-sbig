@@ -1,43 +1,21 @@
-#! /usr/bin/env python
-# -*- coding: iso-8859-1 -*-
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2006-present Paulo Henrique Silva <ph.silva@gmail.com>
 
-# chimera - observatory automation system
-# Copyright (C) 2006-2007  P. Henrique Silva <henrique@astro.ufsc.br>
-
-# This program is free software; you can redistribute it and/or
-# modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
-# of the License, or (at your option) any later version.
-
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-
-# You should have received a copy of the GNU General Public License
-# along with this program; if not, write to the Free Software
-# Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA
-# 02110-1301, USA.
-
-from __future__ import division
-
-import time
 import datetime as dt
-import numpy as N
+import time
 
+import numpy as np
+from chimera.core.lock import lock
+from chimera.instruments.camera import CameraBase
+from chimera.instruments.filterwheel import FilterWheelBase
+from chimera.interfaces.camera import CameraFeature, CameraStatus, Shutter
 
 from chimera_sbig.instruments.sbigdrv import SBIGDrv, SBIGException
 
-from chimera.interfaces.camera import (
-    CCD, CameraFeature, Shutter, CameraStatus)
-
-from chimera.instruments.camera import CameraBase
-from chimera.instruments.filterwheel import FilterWheelBase
-
-from chimera.core.lock import lock
-
 
 class SBIG(CameraBase, FilterWheelBase):
+    # which CCD to use: IMAGING or TRACKING
+    __config__ = {"ccd": "IMAGING"}
 
     def __init__(self):
         CameraBase.__init__(self)
@@ -46,244 +24,221 @@ class SBIG(CameraBase, FilterWheelBase):
         self.drv = SBIGDrv()
         self.ccd = SBIGDrv.imaging
         self.dev = SBIGDrv.usb
-        self["device"] = 'USB'
+        self["device"] = "USB"
 
-        self.lastTemp = 0
-        self.lastFilter = None
+        self.last_temp = 0
+        self.last_filter = None
 
-        self.lastFrameStartTime = 0
-        self.lastFrameTemp = None
-        self.lastFrameFilename = ""
+        self.last_frame_start_time = 0
+        self.last_frame_temp = None
+        self.last_frame_filename = ""
 
-        self.setHz(1.0 / 5)
-
-        self._supports = {CameraFeature.TEMPERATURE_CONTROL: True,
-                          CameraFeature.PROGRAMMABLE_GAIN: False,
-                          CameraFeature.PROGRAMMABLE_OVERSCAN: False,
-                          CameraFeature.PROGRAMMABLE_FAN: True,
-                          CameraFeature.PROGRAMMABLE_LEDS: True,
-                          CameraFeature.PROGRAMMABLE_BIAS_LEVEL: False}
-
-        self._ccds = {SBIGDrv.imaging: CCD.IMAGING,
-                      SBIGDrv.tracking: CCD.TRACKING}
+        self.supported_features = {
+            CameraFeature.TEMPERATURE_CONTROL: True,
+            CameraFeature.PROGRAMMABLE_GAIN: False,
+            CameraFeature.PROGRAMMABLE_OVERSCAN: False,
+            CameraFeature.PROGRAMMABLE_FAN: True,
+            CameraFeature.PROGRAMMABLE_LEDS: True,
+            CameraFeature.PROGRAMMABLE_BIAS_LEVEL: False,
+        }
 
         self._adcs = {"12 bits": 0}
 
-        self._binnings = {"1x1": 0,
-                          "2x2": 1,
-                          "3x3": 2,
-                          "9x9": 9}
+        self._binnings = {"1x1": 0, "2x2": 1, "3x3": 2, "9x9": 9}
 
-        self._binning_factors = {"1x1": 1,
-                                 "2x2": 2,
-                                 "3x3": 3,
-                                 "9x9": 9}
+        self._binning_factors = {"1x1": 1, "2x2": 2, "3x3": 3, "9x9": 9}
 
     def __start__(self):
-
-        ccd_config = ""
-
-        if self['ccd'] == CCD.IMAGING:
-            self.ccd = SBIGDrv.imaging
-            self["ccd_model"] = "IMAGING"
-        else:
+        if str(self["ccd"]).upper() == "TRACKING":
             self.ccd = SBIGDrv.tracking
             self["ccd_model"] = "TRACKING"
+        else:
+            self.ccd = SBIGDrv.imaging
+            self["ccd_model"] = "IMAGING"
 
         self.open(self.dev)
 
         # make sure filter wheel is in the right position
-        self.setFilter(self.getFilters()[0])
+        self.set_filter(self.get_filters()[0])
 
-        self["camera_model"] = self.drv.cameraNames[self.ccd]
-        self["filter_wheel_model"] = self.drv.filterModel
+        self["camera_model"] = self.drv.camera_names[self.ccd]
+        self["filter_wheel_model"] = self.drv.filter_model
 
     def __stop__(self):
+        CameraBase.__stop__(self)
+
         try:
-            self.stopFan()
-            self.stopCooling()
+            self.stop_fan()
+            self.stop_cooling()
             self.close()
         except SBIGException:
             pass
 
     @lock
     def open(self, device):
-        self.drv.openDriver()
-        self.drv.openDevice(device)
-        self.drv.establishLink()
-        self.drv.queryCCDInfo()
+        self.drv.open_driver()
+        self.drv.open_device(device)
+        self.drv.establish_link()
+        self.drv.query_ccd_info()
         return True
 
     @lock
     def close(self):
         try:
-            self.drv.closeDevice()
-            self.drv.closeDriver()
+            self.drv.close_device()
+            self.drv.close_driver()
         except SBIGException:
             pass
 
     @lock
-    def ping(self):
-        return self.drv.isLinked()
-
-    @lock
-    def startCooling(self, tempC):
-        self.drv.setTemperature(True, tempC)
+    def start_cooling(self, temp_c):
+        self.drv.set_temperature(True, temp_c)
         return True
 
     @lock
-    def stopCooling(self):
-        self.drv.setTemperature(False, self.getSetPoint())
+    def stop_cooling(self):
+        self.drv.set_temperature(False, self.get_set_point())
         return True
 
     @lock
-    def isCooling(self):
-        return bool(self.drv.getTemperature()[0])
+    def is_cooling(self):
+        return bool(self.drv.get_temperature()[0])
 
     @lock
-    def getTemperature(self):
-        return self.drv.getTemperature()[-1]
+    def get_temperature(self):
+        return self.drv.get_temperature()[-1]
 
     @lock
-    def getSetPoint(self):
-        return self.drv.getTemperature()[-2]
+    def get_set_point(self):
+        return self.drv.get_temperature()[-2]
 
     @lock
-    def startFan(self, rate=None):
-        self.drv.startFan()
+    def start_fan(self, rate=None):
+        self.drv.start_fan()
 
     @lock
-    def stopFan(self):
-        self.drv.stopFan()
+    def stop_fan(self):
+        self.drv.stop_fan()
 
-    def isFanning(self):
-        return self.drv.isFanning()
+    def is_fanning(self):
+        return self.drv.is_fanning()
 
-    def getFilter(self):
-        # SBIG support for this is very poor, we just keep track mannualy
-        return self.lastFilter
+    def get_filter(self):
+        # SBIG support for this is very poor, we just keep track manually
+        return self.last_filter
 
     @lock
-    def setFilter(self, filter):
+    def set_filter(self, filter):
         # Chimera uses filter starting with 0, and SBIG uses 1
-        position = self.drv.filters.get(
-            self._getFilterPosition(filter) + 1, None)
+        position = self.drv.filters.get(self._get_filter_position(filter) + 1, None)
 
         if not position:
             raise ValueError("Selected filter not defined on SBIG driver.")
 
-        if self.lastFilter == None:
-            self.lastFilter = self.getFilter()
+        if self.last_filter is None:
+            self.last_filter = self.get_filter()
 
-        self.drv.setFilterPosition(position)
+        self.drv.set_filter_position(position)
 
-        while self.drv.getFilterStatus() != 1:  # while not idle
-            time.sleep(.5)
+        while self.drv.get_filter_status() != 1:  # while not idle
+            time.sleep(0.5)
 
-        self.filterChange(filter, self.lastFilter)
-        self.lastFilter = filter
+        self.filter_change(filter, self.last_filter)
+        self.last_filter = filter
 
         return True
 
-    def getCCDs(self):
-        return self._ccds
-
-    def getCurrentCCD(self):
-        return self.ccd
-
-    def getBinnings(self):
+    def get_binnings(self):
         return self._binnings
 
-    def getADCs(self):
+    def get_adcs(self):
         return self._adcs
 
-    def getPhysicalSize(self):
-        return self.drv.readoutModes[self.ccd][0].getSize()
+    def get_physical_size(self):
+        return self.drv.readout_modes[self.ccd][0].get_size()
 
-    def getPixelSize(self):
-        return self.drv.readoutModes[self.ccd][0].getPixelSize()
+    def get_pixel_size(self):
+        return self.drv.readout_modes[self.ccd][0].get_pixel_size()
 
-    def getOverscanSize(self):
+    def get_overscan_size(self):
         return (0, 0)
 
-    def getReadoutModes(self):
-        return self.drv.readoutModes
+    def get_readout_modes(self):
+        return self.drv.readout_modes[self.ccd]
 
-    def supports(self, feature=None):
-        return self._supports[feature]
+    def _expose(self, image_request):
+        shutter_request = image_request["shutter"]
 
-    def _expose(self, imageRequest):
-
-        shutterRequest = imageRequest['shutter']
-
-        if shutterRequest == Shutter.OPEN:
-            shutter = SBIGDrv.openShutter
-        elif shutterRequest == Shutter.CLOSE:
-            shutter = SBIGDrv.closeShutter
-        elif shutterRequest == Shutter.LEAVE_AS_IS:
-            shutter = SBIGDrv.leaveShutter
+        if shutter_request == Shutter.OPEN:
+            shutter = SBIGDrv.open_shutter
+        elif shutter_request == Shutter.CLOSE:
+            shutter = SBIGDrv.close_shutter
+        elif shutter_request == Shutter.LEAVE_AS_IS:
+            shutter = SBIGDrv.leave_shutter
         else:
-            self.log.warning("Incorrect shutter option (%s)."
-                             " Leaving shutter intact" % shutterRequest)
-            shutter = SBIGDrv.leaveShutter
+            self.log.warning(
+                f"Incorrect shutter option ({shutter_request}). Leaving shutter intact"
+            )
+            shutter = SBIGDrv.leave_shutter
 
         # ok, start it
-        self.exposeBegin(imageRequest)
+        self.expose_begin(image_request)
 
-        self.drv.startExposure(self.ccd,
-                               int(imageRequest["exptime"] * 100), shutter)
+        # exposure time is given to the driver in hundredths of a second
+        self.drv.start_exposure(self.ccd, int(image_request["exptime"] * 100), shutter)
 
         # save time exposure started
-        self.lastFrameStartTime = dt.datetime.utcnow()
-        self.lastFrameTemp = self.getTemperature()
+        self.last_frame_start_time = dt.datetime.now(dt.UTC)
+        self.last_frame_temp = self.get_temperature()
 
         status = CameraStatus.OK
+
         while self.drv.exposing(self.ccd):
             # [ABORT POINT]
-            if self.abort.isSet():
+            if self.abort.is_set():
                 status = CameraStatus.ABORTED
                 break
-            # this sleep is EXTREMELY important: without it, Python would stuck on this
-            # thread and abort will not work.
+            # this sleep is EXTREMELY important: without it, Python would stuck
+            # on this thread and abort will not work.
             time.sleep(0.01)
 
-        # end exposure and returns
-        return self._endExposure(imageRequest, status)
+        # end exposure and fire events
+        self.drv.end_exposure(self.ccd)
+        self.expose_complete(image_request, status)
 
-    def _endExposure(self, request, status):
-        self.drv.endExposure(self.ccd)
-        self.exposeComplete(request, status)
-        return True
+    def _readout(self, image_request):
+        (mode, binning, top, left, width, height) = self._get_readout_mode_info(
+            image_request["binning"], image_request["window"]
+        )
 
-    def _readout(self, imageRequest):
-
-        (mode, binning, top,  left,
-         width, height) = self._getReadoutModeInfo(imageRequest["binning"],
-                                                   imageRequest["window"])
         # readout
-        img = N.zeros((height, width), N.int32)
+        img = np.zeros((height, width), np.int32)
 
-        self.readoutBegin(imageRequest)
+        self.readout_begin(image_request)
 
-        self.drv.startReadout(self.ccd, mode.mode, (top, left, width, height))
+        self.drv.start_readout(self.ccd, mode.mode, (top, left, width, height))
 
         for line in range(height):
             # [ABORT POINT]
-            if self.abort.isSet():
-                self._endReadout(None, CameraStatus.ABORTED)
-                return False
+            if self.abort.is_set():
+                self._end_readout(None, CameraStatus.ABORTED)
+                return None
 
-            img[line] = self.drv.readoutLine(
-                self.ccd, mode.mode, (left, width))
+            img[line] = self.drv.readout_line(self.ccd, mode.mode, (left, width))
 
-        proxy = self._saveImage(imageRequest, img,
-                                {"frame_temperature": self.lastFrameTemp,
-                                 "frame_start_time": self.lastFrameStartTime,
-                                 "binning_factor": self._binning_factors[binning]})
+        image = self._save_image(
+            image_request,
+            img,
+            {
+                "frame_temperature": self.last_frame_temp,
+                "frame_start_time": self.last_frame_start_time,
+                "binning_factor": self._binning_factors[binning],
+            },
+        )
 
-        return self._endReadout(proxy, CameraStatus.OK)
+        return self._end_readout(image, CameraStatus.OK)
 
-    def _endReadout(self, proxy, status):
-        self.drv.endReadout(self.ccd)
-        self.readoutComplete(proxy, status)
-        return proxy
+    def _end_readout(self, image, status):
+        self.drv.end_readout(self.ccd)
+        self.readout_complete(image.url() if image is not None else None, status)
+        return image
