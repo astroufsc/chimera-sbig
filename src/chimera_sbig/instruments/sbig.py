@@ -5,10 +5,12 @@ import datetime as dt
 import time
 
 import numpy as np
+from chimera.core.exceptions import ChimeraException
 from chimera.core.lock import lock
 from chimera.instruments.camera import CameraBase
 from chimera.instruments.filterwheel import FilterWheelBase
 from chimera.interfaces.camera import CameraFeature, CameraStatus, Shutter
+from chimera.interfaces.filterwheel import InvalidFilterPositionException
 
 from chimera_sbig.instruments.sbigdrv import SBIGDrv, SBIGException
 
@@ -49,6 +51,16 @@ class SBIG(CameraBase, FilterWheelBase):
         self._binning_factors = {"1x1": 1, "2x2": 2, "3x3": 3, "9x9": 9}
 
     def __start__(self):
+        filters = self["filters"]
+        # a string here would be split into single characters, one per slot
+        if filters is not None and not isinstance(filters, list | tuple):
+            raise ChimeraException(
+                f"'filters' must be a list in slot order, e.g. [R, G, B]; "
+                f"got {filters!r}."
+            )
+
+        FilterWheelBase.__start__(self)  # validates focus_offsets
+
         if str(self["ccd"]).upper() == "TRACKING":
             self.ccd = SBIGDrv.tracking
             self["ccd_model"] = "TRACKING"
@@ -58,14 +70,30 @@ class SBIG(CameraBase, FilterWheelBase):
 
         self.open(self.dev)
 
-        # make sure filter wheel is in the right position
-        self.set_filter(self.get_filters()[0])
-
         self["camera_model"] = self.drv.camera_names[self.ccd]
         self["filter_wheel_model"] = self.drv.filter_model
 
+        # cameras without a wheel configure no filters
+        if self.get_filters():
+            self._select_first_filter()
+
+    def _select_first_filter(self):
+        # position is tracked by hand; no offset, focuser start-up is filter-agnostic
+        first = self.get_filters()[0]
+        if self._focus_offsets.get(first, 0):
+            self.log.warning(
+                f"First filter {first} has a non-zero focus offset; it is not "
+                f"applied at start-up, so list a 0-offset filter first."
+            )
+        self._set_filter(first)
+        self.filter_change(first, None)
+
     def __stop__(self):
         CameraBase.__stop__(self)
+
+        # nothing to switch off if the SDK never loaded
+        if self.drv._driver is None:
+            return
 
         try:
             self.stop_fan()
@@ -127,26 +155,35 @@ class SBIG(CameraBase, FilterWheelBase):
         # SBIG support for this is very poor, we just keep track manually
         return self.last_filter
 
-    @lock
-    def set_filter(self, filter):
-        # Chimera uses filter starting with 0, and SBIG uses 1
-        position = self.drv.filters.get(self._get_filter_position(filter) + 1, None)
+    def _set_filter(self, filter_name):
+        # chimera counts filters from 0, the CFW from 1
+        slot = self._get_filter_position(filter_name) + 1
+        position = self.drv.filters.get(slot)
 
-        if not position:
-            raise ValueError("Selected filter not defined on SBIG driver.")
-
-        if self.last_filter is None:
-            self.last_filter = self.get_filter()
+        if position is None:
+            raise InvalidFilterPositionException(
+                f"Filter {filter_name} is in slot {slot}; the driver supports "
+                f"slots 1-{len(self.drv.filters)}."
+            )
 
         self.drv.set_filter_position(position)
 
         while self.drv.get_filter_status() != 1:  # while not idle
             time.sleep(0.5)
 
-        self.filter_change(filter, self.last_filter)
-        self.last_filter = filter
+        self.last_filter = filter_name
 
-        return True
+    def get_metadata(self, request):
+        md = self.get_metadata_override(request)
+        if md is not None:
+            return md
+
+        # this one object answers for both /Camera/0 and /FilterWheel/0
+        md = CameraBase.get_metadata(self, request)
+        # without a wheel, don't overwrite another wheel's FILTER card
+        if self.get_filters():
+            md += FilterWheelBase.get_metadata(self, request)
+        return md
 
     def get_binnings(self):
         return self._binnings

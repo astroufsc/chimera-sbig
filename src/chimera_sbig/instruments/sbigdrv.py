@@ -110,22 +110,27 @@ class SBIGDrv:
         self._driver = None
 
     def _load_library(self):
-        if sys.platform.startswith("linux"):
-            return ctypes.CDLL("libsbigudrv.so")
-        elif sys.platform.startswith("darwin"):
-            return ctypes.CDLL("libsbigudrv.dylib")
-        elif sys.platform.startswith("win"):
-            import platform
+        try:
+            if sys.platform.startswith("linux"):
+                return ctypes.CDLL("libsbigudrv.so")
+            elif sys.platform.startswith("darwin"):
+                return ctypes.CDLL("libsbigudrv.dylib")
+            elif sys.platform.startswith("win"):
+                import platform
 
-            bits, linkage = platform.architecture()
-            if bits.startswith("32"):
-                return ctypes.windll.LoadLibrary("sbigudrv.dll")
+                bits, linkage = platform.architecture()
+                if bits.startswith("32"):
+                    return ctypes.windll.LoadLibrary("sbigudrv.dll")
+                else:
+                    raise SBIGException(
+                        -999, "Invalid Python distribution. Should be 32bits."
+                    )
             else:
-                raise SBIGException(
-                    -999, "Invalid Python distribution. Should be 32bits."
-                )
-        else:
-            raise SBIGException(-999, f"Platform not supported: {sys.platform}")
+                raise SBIGException(-999, f"Platform not supported: {sys.platform}")
+        except OSError as e:
+            raise SBIGException(
+                -999, f"SBIG Universal Driver library (libsbigudrv) not found: {e}"
+            ) from e
 
     def open_driver(self):
         """

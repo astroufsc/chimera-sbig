@@ -28,14 +28,24 @@ Add the following to your `chimera.config` file:
 camera:
   - name: st7
     type: SBIG
-    filters: R G B RGB CLEAR
+    filters: [R, G, B, RGB, CLEAR]
+    # optional: per-filter focus offsets, in focuser units
+    focuser: /Focuser/0
+    focus_offsets: {G: 100, B: -50}
 ```
+
+- `filters` is a YAML list in wheel slot order (slot 1 first); a string or a
+  mapping is rejected. Leave it out for a camera without a filter wheel.
+- At start-up the wheel moves to the first filter without applying its focus
+  offset, so list a 0-offset filter first.
+- `ccd: TRACKING` selects the tracking CCD (default `IMAGING`).
 
 ## Tested Hardware
 
 This plugin was tested on:
 
-* SBIG ST7 USB + CFW8 filter wheel
+* SBIG ST7 USB with an SBIG filter wheel (model not recorded; the driver
+  speaks the CFW8 protocol, slots 1-5)
 
 The Python 3 port has **not** been tested against real hardware yet.
 
