@@ -1,0 +1,30 @@
+{
+  "template": "https://github.com/astroufsc/chimera-template",
+  "commit": "00d87cec5177cec745c9c97edc9c4df0f0fd619e",
+  "checkout": null,
+  "context": {
+    "cookiecutter": {
+      "project_name": "Sbig",
+      "project_slug": "chimera-sbig",
+      "package_name": "chimera_sbig",
+      "__module_name": "sbig",
+      "project_short_description": "Chimera plugin for SBIG cameras and filter wheels",
+      "author_name": "William Schoenell",
+      "author_email": "wschoenell@gmail.com",
+      "github_username": "astroufsc",
+      "version": "0.1.0",
+      "license": "GPL-2.0-or-later",
+      "python_version": "3.13",
+      "include_instrument": "yes",
+      "include_controller": "no",
+      "__instrument_class_name": "SbigInstrument",
+      "__controller_class_name": "SbigController",
+      "__instrument_module_name": "sbiginstrument",
+      "__controller_module_name": "sbigcontroller",
+      "year": "2026",
+      "_template": "https://github.com/astroufsc/chimera-template",
+      "_commit": "00d87cec5177cec745c9c97edc9c4df0f0fd619e"
+    }
+  },
+  "directory": null
+}

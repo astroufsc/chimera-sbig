@@ -1,3 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-FileCopyrightText: 2015-present William Schoenell <wschoenell@gmail.com>
+
+# Constants for the SBIGUDrv library, from sbigudrv.h
+
 from enum import IntEnum
 
 
@@ -8,6 +13,7 @@ class PAR_COMMAND(IntEnum):
     These are the commands supported by the driver. They are prefixed by CC_ to designate them as camera commands and
     avoid conflicts with other enums.
     """
+
     CC_NULL = 0
 
     # 1 - 10
@@ -70,10 +76,11 @@ class PAR_COMMAND(IntEnum):
     CC_QUERY_ETHERNET = 49
     CC_START_EXPOSURE2 = 50
 
-    '''
+    """
     CC_SET_TEMPERATURE_REGULATION2 is not documented!
-    '''
+    """
     CC_SET_TEMPERATURE_REGULATION2 = 51
+
 
 class PAR_ERROR(IntEnum):
     """
@@ -341,6 +348,7 @@ class AO_FOCUS_COMMAND(IntEnum):
     AOF_STEP_IN = 2
     AOF_STEP_OUT = 3
 
+
 # Ethernet stuff
 SRV_SERVICE_PORT = 5000
 BROADCAST_PORT = 5001
@@ -582,50 +590,53 @@ class ACTIVE_PIXEL_CHANNEL(IntEnum):
     PIXEL_CHANNEL_A = 0
     PIXEL_CHANNEL_B = 1
 
+
 # General Purpose Flags
 
-END_SKIP_DELAY = 0x8000                                                                 #        set in ccd parameter of EndExposure
-                                                                                        # command to skip synchronization
-                                                                                        # delay - Use this to increase the
-                                                                                        # rep rate when taking darks to later
-                                                                                        # be subtracted from SC_LEAVE_SHUTTER
-                                                                                        # exposures such as when tracking and
-                                                                                        # imaging
+END_SKIP_DELAY = 0x8000  #        set in ccd parameter of EndExposure
+# command to skip synchronization
+# delay - Use this to increase the
+# rep rate when taking darks to later
+# be subtracted from SC_LEAVE_SHUTTER
+# exposures such as when tracking and
+# imaging
 
-START_SKIP_VDD = 0x8000                                                                 #
-                                                                                        #        set in ccd parameter of StartExposure
-                                                                                        # command to skip lowering Imaging CCD
-                                                                                        # Vdd during integration. - Use this to
-                                                                                        # increase the rep rate when you don't
-                                                                                        # care about glow in the upper-left
-                                                                                        # corner of the imaging CCD
-                                                                                        #
+START_SKIP_VDD = 0x8000  #
+#        set in ccd parameter of StartExposure
+# command to skip lowering Imaging CCD
+# Vdd during integration. - Use this to
+# increase the rep rate when you don't
+# care about glow in the upper-left
+# corner of the imaging CCD
+#
 
 START_MOTOR_ALWAYS_ON = 0x4000
-                                                                                        #
-                                                                                        #        set in ccd parameter of StartExposure
-                                                                                        # and EndExposure commands to force shutter
-                                                                                        # motor to stay on all the time which reduces
-                                                                                        # delays in Start and End Exposure timing and
-                                                                                        # yields higher image throughput.  Don't
-                                                                                        # do this too often or camera head will
-                                                                                        # heat up
-                                                                                        #
-                                                                                        #
+#
+#        set in ccd parameter of StartExposure
+# and EndExposure commands to force shutter
+# motor to stay on all the time which reduces
+# delays in Start and End Exposure timing and
+# yields higher image throughput.  Don't
+# do this too often or camera head will
+# heat up
+#
+#
 ABORT_DONT_END = 0x2000
-                                                                                        #
-                                                                                        #        set in ccd parameter of EndExposure
-                                                                                        # command to abort the exposure completely
-                                                                                        # instead of just ending the integration phase
-                                                                                        # for cameras with internal frame buffers
-                                                                                        # like the STX
+#
+#        set in ccd parameter of EndExposure
+# command to abort the exposure completely
+# instead of just ending the integration phase
+# for cameras with internal frame buffers
+# like the STX
 
 EXP_WAIT_FOR_TRIGGER_IN = 0x80000000  # set in exposureTime to wait for trigger in pulse
 EXP_SEND_TRIGGER_OUT = 0x40000000  # set in exposureTime to send trigger out Y-
 EXP_LIGHT_CLEAR = 0x20000000  # set to do light clear of the CCD
 EXP_MS_EXPOSURE = 0x10000000  # set to interpret exposure time as milliseconds
 EXP_FAST_READOUT = 0x08000000  # activate the fast readout mode of the STF-8300, etc.
-EXP_DUAL_CHANNEL_MODE = 0x04000000  # activate the dual channel CCD readout mode of the STF-8050
+EXP_DUAL_CHANNEL_MODE = (
+    0x04000000  # activate the dual channel CCD readout mode of the STF-8050
+)
 EXP_TIME_MASK = 0x00FFFFFF  # mask with exposure time to remove flags
 
 # Capabilities Bits - Bit Field Definitions for the capabilitiesBits in the GetCCDInfoResults4 struct.
